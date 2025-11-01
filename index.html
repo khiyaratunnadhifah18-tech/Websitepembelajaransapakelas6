@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rantai Energi: Petualangan Ekosistem</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Menggunakan font Inter */
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Gaya Kustom untuk Interaktivitas */
+        .draggable-item {
+            cursor: grab;
+            transition: transform 0.2s, box-shadow 0.2s;
+            user-select: none; /* Mencegah seleksi teks saat drag */
+        }
+        .draggable-item:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 15px rgba(0, 0, 0, 0.15);
+        }
+        .drop-slot {
+            transition: all 0.3s ease;
+            min-height: 8rem;
+        }
+        .drop-slot.drag-over {
+            transform: scale(1.05);
+            border-color: #4ade80; /* Hijau Tailwind 400 */
+            background-color: #f0fdf4; /* Hijau Tailwind 50 */
+            box-shadow: 0 0 15px rgba(74, 222, 128, 0.9);
+        }
+        
+        /* Animasi Feedback */
+        @keyframes correct-pulse {
+            0% { background-color: #f0fdf4; transform: scale(1); }
+            50% { background-color: #d1fae5; transform: scale(1.01); }
+            100% { background-color: #f0fdf4; transform: scale(1); }
+        }
+        .correct-pulse {
+            animation: correct-pulse 1s ease-in-out;
+        }
+
+        @keyframes wobble {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-5px); }
+            40%, 80% { transform: translateX(5px); }
+        }
+        .wobble-wrong {
+            animation: wobble 0.5s;
+        }
+
+        /* Gaya Tombol Navigasi/Aksi */
+        .tab-button {
+            transition: all 0.3s ease;
+            @apply px-4 py-2 font-semibold text-lg rounded-t-xl border-b-4 border-transparent hover:border-blue-400;
+        }
+        .tab-button.active {
+            @apply bg-white border-blue-600 text-blue-700 shadow-md;
+            transform: translateY(-2px);
+        }
+        .action-button {
+            transition: all 0.2s ease;
+            @apply rounded-full shadow-lg hover:shadow-xl;
+        }
+        .action-button:hover {
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-green-50 to-blue-100 flex items-center justify-center min-h-screen p-4">
+
+    <div id="game-container" class="w-full max-w-6xl bg-white rounded-3xl p-4 md:p-8 shadow-2xl border-b-8 border-blue-500">
+        <h1 class="text-4xl md:text-5xl font-extrabold text-blue-700 text-center mb-2">
+            Rantai Energi: Petualangan Ekosistem
+        </h1>
+        <p id="level-indicator" class="text-center text-lg font-medium text-gray-600 mb-6">
+            Level Permainan: -
+        </p>
+
+        <!-- Menu Navigasi (Tabs) -->
+        <div class="flex justify-center border-b border-gray-200 mb-6 bg-gray-100 rounded-t-xl">
+            <button class="tab-button active" data-tab="start">
+                <span class="text-2xl mr-2">🏠</span>Beranda
+            </button>
+            <button class="tab-button" data-tab="video">
+                <span class="text-2xl mr-2">📺</span>Video Pembelajaran
+            </button>
+            <button class="tab-button" data-tab="game">
+                <span class="text-2xl mr-2">🎮</span>Mulai Game
+            </button>
+        </div>
+
+        <!-- Area Konten Utama Game/Video -->
+        <div id="game-content" class="min-h-[400px] flex flex-col justify-start">
+            <!-- Isi konten akan dimuat oleh JavaScript berdasarkan tab yang aktif -->
+        </div>
+
+        <!-- Area Pesan Feedback -->
+        <div id="feedback-message" class="mt-8 p-4 text-center rounded-xl font-bold hidden transition-all duration-300 transform shadow-lg"></div>
+
+        <!-- Tombol Aksi -->
+        <div id="action-buttons" class="mt-8 flex justify-center space-x-4">
+            <!-- Tombol-tombol akan dimuat oleh JavaScript -->
+        </div>
+    </div>
+
+    <script>
+        // Konfigurasi Game
+        const GAME_CONFIG = [
+            {
+                id: 'sawah',
+                title: 'Ekosistem Sawah',
+                type: 'drag-drop',
+                items: [
+                    { id: 'padi', name: 'Padi', emoji: '🌾', role: 'Produsen', order: 1, color: 'bg-green-100' },
+                    { id: 'tikus', name: 'Tikus', emoji: '🐭', role: 'Konsumen I', order: 2, color: 'bg-yellow-100' },
+                    { id: 'ular', name: 'Ular', emoji: '🐍', role: 'Konsumen II', order: 3, color: 'bg-red-100' },
+                    { id: 'elang', name: 'Elang', emoji: '🦅', role: 'Konsumen Puncak', order: 4, color: 'bg-orange-100' },
+                ],
+                decomposer: { id: 'jamur', name: 'Pengurai (Jamur)', emoji: '🍄', color: 'bg-purple-100' },
+                chain_length: 4,
+                instruction: "Seret dan letakkan organisme di bawah ke urutan Rantai Makanan Sawah yang benar, dimulai dari Produsen."
+            },
+            {
+                id: 'laut',
+                title: 'Ekosistem Laut',
+                type: 'drag-drop',
+                items: [
+                    { id: 'fitoplankton', name: 'Fitoplankton', emoji: '🟢', role: 'Produsen', order: 1, color: 'bg-blue-100' },
+                    { id: 'zooplankton', name: 'Zooplankton', emoji: '🦐', role: 'Konsumen I', order: 2, color: 'bg-cyan-100' },
+                    { id: 'ikan_kecil', name: 'Ikan Kecil', emoji: '🐠', role: 'Konsumen II', order: 3, color: 'bg-yellow-100' },
+                    { id: 'ikan_besar', name: 'Hiu (Ikan Puncak)', emoji: '🦈', role: 'Konsumen Puncak', order: 4, color: 'bg-red-200' },
+                ],
+                decomposer: { id: 'bakteri', name: 'Pengurai (Bakteri)', emoji: '🦠', color: 'bg-purple-100' },
+                chain_length: 4,
+                instruction: "Susun Rantai Makanan pada Ekosistem Laut, dimulai dari Produsen (pembuat makanan sendiri)!"
+            },
+            {
+                id: 'hutan',
+                title: 'Ekosistem Hutan',
+                type: 'drag-drop',
+                items: [
+                    { id: 'daun', name: 'Daun Hijau', emoji: '🌿', role: 'Produsen', order: 1, color: 'bg-green-200' },
+                    { id: 'ulat', name: 'Ulat', emoji: '🐛', role: 'Konsumen I', order: 2, color: 'bg-lime-100' },
+                    { id: 'burung', name: 'Burung', emoji: '🐦', role: 'Konsumen II', order: 3, color: 'bg-sky-100' },
+                    { id: 'ular_hutan', name: 'Ular Hutan', emoji: '🐍', role: 'Konsumen Puncak', order: 4, color: 'bg-red-100' },
+                ],
+                decomposer: { id: 'bakteri_hutan', name: 'Pengurai (Bakteri)', emoji: '🦠', color: 'bg-purple-100' },
+                chain_length: 4,
+                instruction: "Ini adalah Rantai Makanan Hutan. Hati-hati, ular di sini adalah pemangsa burung!"
+            },
+            {
+                id: 'quiz',
+                title: 'Uji Keseimbangan Ekosistem',
+                type: 'quiz',
+                questions: [
+                    {
+                        q: "Dalam rantai makanan Padi → Tikus → Ular → Elang, jika populasi **Ular** menurun drastis, apa dampak yang paling mungkin terjadi pada populasi **Tikus**?",
+                        options: [
+                            "Populasi Tikus akan menurun.",
+                            "Populasi Tikus akan meningkat tajam.",
+                            "Populasi Tikus tidak terpengaruh.",
+                        ],
+                        answer: "Populasi Tikus akan meningkat tajam.",
+                        explanation: "Ular adalah predator alami Tikus. Jika Ular berkurang, populasi Tikus (mangsanya) akan meledak karena tidak ada pemangsa."
+                    },
+                    {
+                        q: "Peran utama Komponen Produsen dalam rantai makanan adalah...",
+                        options: [
+                            "Memangsa Konsumen I.",
+                            "Mengurai sisa-sisa makhluk hidup.",
+                            "Membuat makanan sendiri melalui fotosintesis.",
+                        ],
+                        answer: "Membuat makanan sendiri melalui fotosintesis.",
+                        explanation: "Produsen (seperti tumbuhan hijau) adalah satu-satunya komponen yang dapat membuat makanannya sendiri, menjadi sumber energi awal bagi seluruh ekosistem."
+                    },
+                    {
+                        q: "Di manakah tingkat energi terbanyak tersimpan dalam piramida makanan?",
+                        options: [
+                            "Di Konsumen Puncak (tingkat atas).",
+                            "Di Konsumen Tingkat II (tengah).",
+                            "Di Produsen (tingkat dasar).",
+                        ],
+                        answer: "Di Produsen (tingkat dasar).",
+                        explanation: "Energi terbanyak selalu ada di tingkat trofik paling dasar (Produsen) karena energi berkurang drastis (sekitar 90%) setiap kali berpindah ke tingkat trofik berikutnya."
+                    }
+                ]
+            }
+        ];
+
+        // URL Video Pembelajaran (Dipilih dari hasil pencarian)
+        const VIDEO_URL = "https://www.youtube.com/embed/gPuXZxgIuJs?autoplay=0"; // Rantai Makanan - Materi IPAS Kelas 5 Kurikulum Merdeka (Index 1.2)
+
+        let currentLevel = 0;
+        let score = 0;
+        let dropSlots = [];
+        let droppedItems = {};
+
+        const gameContainer = document.getElementById('game-container');
+        const gameContent = document.getElementById('game-content');
+        const feedbackMessage = document.getElementById('feedback-message');
+        const actionButtons = document.getElementById('action-buttons');
+        const levelIndicator = document.getElementById('level-indicator');
+        const tabButtons = document.querySelectorAll('.tab-button');
+
+        // --- Fungsi Helper DOM ---
+
+        const createElement = (tag, classes = [], content = '') => {
+            const el = document.createElement(tag);
+            if (classes.length) el.className = classes.join(' ');
+            el.innerHTML = content;
+            return el;
+        };
+
+        const shuffleArray = (array) => {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        };
+
+        // --- Fungsi Drag and Drop ---
+
+        const handleDragStart = (e) => {
+            e.dataTransfer.setData('text/plain', e.target.dataset.id);
+            e.target.classList.add('opacity-70', 'rotate-2');
+        };
+
+        const handleDragEnd = (e) => {
+            e.target.classList.remove('opacity-70', 'rotate-2');
+        };
+
+        const handleDragOver = (e) => {
+            e.preventDefault();
+            e.currentTarget.classList.add('drag-over');
+        };
+
+        const handleDragLeave = (e) => {
+            e.currentTarget.classList.remove('drag-over');
+        };
+
+        const handleDrop = (e) => {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag-over');
+
+            const draggedItemId = e.dataTransfer.getData('text/plain');
+            const targetSlot = e.currentTarget;
+            const targetSlotIndex = parseInt(targetSlot.dataset.index);
+            const draggedItem = document.querySelector(`[data-id="${draggedItemId}"]`);
+
+            // Pindahkan item lama kembali ke area barang jika slot sudah terisi
+            if (droppedItems[targetSlotIndex] && droppedItems[targetSlotIndex] !== draggedItemId) {
+                const oldItemId = droppedItems[targetSlotIndex];
+                const oldItemEl = document.querySelector(`[data-id="${oldItemId}"]`);
+                document.getElementById('draggable-items').appendChild(oldItemEl);
+                
+                // Kembalikan gaya seret
+                oldItemEl.classList.add('draggable-item', 'shadow-lg', 'hover:shadow-xl');
+                oldItemEl.classList.remove('pointer-events-none', 'shadow-inner'); 
+
+                delete droppedItems[targetSlotIndex];
+            }
+
+            // Pindahkan item ke slot
+            targetSlot.innerHTML = '';
+            targetSlot.appendChild(draggedItem);
+            
+            // Hapus gaya seret, tambahkan gaya diletakkan
+            draggedItem.classList.remove('draggable-item', 'shadow-lg', 'hover:shadow-xl', 'rotate-2');
+            draggedItem.classList.add('pointer-events-none', 'shadow-inner'); 
+
+            // Perbarui state
+            droppedItems[targetSlotIndex] = draggedItemId;
+
+            // Periksa jika semua slot terisi
+            const isChainComplete = dropSlots.every((_, index) => droppedItems[index] !== undefined);
+            if (isChainComplete) {
+                document.getElementById('check-button')?.classList.remove('opacity-50', 'pointer-events-none');
+            }
+        };
+
+        // --- Fungsi Level Drag & Drop ---
+
+        const createDragDropLevel = (config) => {
+            droppedItems = {};
+            dropSlots = []; // Reset slots
+            gameContent.innerHTML = '';
+            actionButtons.innerHTML = '';
+
+            const instructionContainer = createElement('div', ['bg-blue-50', 'p-4', 'rounded-xl', 'mb-6', 'text-center', 'shadow-md']);
+            instructionContainer.innerHTML = `<h2 class="text-2xl font-bold text-blue-800 mb-2">${config.title}</h2><p class="text-blue-700 italic text-lg">${config.instruction}</p>`;
+            gameContent.appendChild(instructionContainer);
+
+            // 1. Area Rantai Makanan (Slots)
+            const chainWrapper = createElement('div', ['flex', 'flex-col', 'space-y-4', 'p-4', 'bg-blue-50', 'rounded-xl', 'shadow-inner']);
+            const chainContainer = createElement('div', ['flex', 'flex-wrap', 'justify-center', 'items-center', 'gap-2', 'md:gap-4']);
+            
+            for (let i = 0; i < config.chain_length; i++) {
+                const role = config.items.find(item => item.order === i + 1)?.role || `Slot ${i + 1}`;
+                
+                const slotContainer = createElement('div', ['flex', 'flex-col', 'items-center', 'w-[7.5rem]']);
+                
+                const roleLabel = createElement('p', ['text-sm', 'font-bold', 'text-green-700', 'mb-1', 'px-2', 'py-0.5', 'bg-green-200', 'rounded-full', 'shadow-sm'], role);
+                
+                const slot = createElement('div', [
+                    'drop-slot', 'w-full', 'h-28', 'border-4', 'border-dashed', 'border-green-400',
+                    'bg-green-100', 'rounded-xl', 'p-1', 'flex', 'items-center', 'justify-center', 'text-center'
+                ]);
+                slot.dataset.index = i;
+                slot.addEventListener('dragover', handleDragOver);
+                slot.addEventListener('dragleave', handleDragLeave);
+                slot.addEventListener('drop', handleDrop);
+                dropSlots.push(slot);
+
+                slotContainer.appendChild(roleLabel);
+                slotContainer.appendChild(slot);
+                chainContainer.appendChild(slotContainer);
+
+                // Tambahkan panah kecuali untuk slot terakhir
+                if (i < config.chain_length - 1) {
+                    const arrow = createElement('div', ['text-4xl', 'font-black', 'text-green-600', 'hidden', 'md:block', 'animate-pulse'], '→');
+                    const arrowMobile = createElement('div', ['text-3xl', 'font-black', 'text-green-600', 'block', 'md:hidden', 'w-full', 'text-center', 'animate-pulse'], '↓');
+                    chainContainer.appendChild(arrow);
+                    chainContainer.appendChild(arrowMobile);
+                }
+            }
+            
+            // Tambahkan Decomposer
+            const decomposerSlot = createElement('div', ['flex', 'flex-col', 'items-center', 'w-[7.5rem]']);
+            const decomposerLabel = createElement('p', ['text-sm', 'font-bold', 'text-purple-700', 'mb-1', 'px-2', 'py-0.5', 'bg-purple-200', 'rounded-full', 'shadow-sm'], 'Pengurai');
+            
+            const decomposerItem = createElement('div', ['w-full', 'h-28', config.decomposer.color, 'rounded-xl', 'p-2', 'flex', 'flex-col', 'items-center', 'justify-center', 'text-center', 'text-sm', 'text-gray-700', 'font-medium', 'shadow-inner', 'opacity-90', 'border-2', 'border-purple-300'], `<span class="text-4xl">${config.decomposer.emoji}</span> ${config.decomposer.name}`);
+            
+            decomposerSlot.appendChild(decomposerLabel);
+            decomposerSlot.appendChild(decomposerItem);
+            
+            const plus = createElement('div', ['text-3xl', 'font-black', 'text-green-600', 'hidden', 'md:block'], '+');
+            const plusMobile = createElement('div', ['text-3xl', 'font-black', 'text-green-600', 'block', 'md:hidden', 'w-full', 'text-center'], '+');
+
+            chainContainer.appendChild(plus);
+            chainContainer.appendChild(plusMobile);
+            chainContainer.appendChild(decomposerSlot);
+
+            chainWrapper.appendChild(chainContainer);
+            gameContent.appendChild(chainWrapper);
+
+            // 2. Area Organisme yang Dapat Diseret (Diacak)
+            const itemAreaTitle = createElement('h3', ['text-xl', 'font-semibold', 'text-gray-700', 'mt-8', 'mb-4', 'text-center', 'border-b-2', 'pb-2'], 'Organisme yang Tersedia:');
+            const draggableItemsContainer = createElement('div', ['flex', 'flex-wrap', 'justify-center', 'gap-4', 'p-4', 'border-2', 'border-gray-300', 'rounded-xl', 'bg-gray-100', 'shadow-inner']);
+            draggableItemsContainer.id = 'draggable-items';
+            
+            const shuffledItems = shuffleArray([...config.items]);
+
+            shuffledItems.forEach(item => {
+                const itemEl = createElement('div', [
+                    'draggable-item', 'bg-white', 'p-4', 'rounded-2xl', 'shadow-lg', 'hover:shadow-xl', config.items.find(i => i.id === item.id).color, 'transition-all', 'duration-200', 'flex', 'flex-col', 'items-center', 'w-[7.5rem]', 'h-28', 'text-center', 'font-bold', 'border-2', 'border-gray-200'
+                ], `<span class="text-4xl">${item.emoji}</span>${item.name}`);
+                itemEl.dataset.id = item.id;
+                itemEl.dataset.order = item.order; // Simpan urutan yang benar
+                itemEl.setAttribute('draggable', true);
+                
+                itemEl.addEventListener('dragstart', handleDragStart);
+                itemEl.addEventListener('dragend', handleDragEnd);
+                
+                draggableItemsContainer.appendChild(itemEl);
+            });
+
+            gameContent.appendChild(itemAreaTitle);
+            gameContent.appendChild(draggableItemsContainer);
+
+            // 3. Tombol Cek
+            const checkButton = createElement('button', [
+                'action-button', 'bg-green-600', 'hover:bg-green-700', 'text-white', 'font-bold', 'py-3', 'px-8',
+                'transition-colors', 'duration-200', 'opacity-50', 'pointer-events-none'
+            ], 'Cek Rantai Makanan');
+            checkButton.id = 'check-button';
+            checkButton.addEventListener('click', () => checkChainOrder(config));
+            actionButtons.appendChild(checkButton);
+        };
+
+        const checkChainOrder = (config) => {
+            const correctOrderIds = config.items.sort((a, b) => a.order - b.order).map(item => item.id);
+            const userOrderIds = dropSlots.map((_, index) => droppedItems[index]);
+            let isCorrect = true;
+
+            for (let i = 0; i < correctOrderIds.length; i++) {
+                if (userOrderIds[i] !== correctOrderIds[i]) {
+                    isCorrect = false;
+                    break;
+                }
+            }
+            
+            if (isCorrect) {
+                score += 10;
+                gameContainer.classList.add('correct-pulse');
+                setTimeout(() => gameContainer.classList.remove('correct-pulse'), 1000);
+
+                showFeedback(true, `🎉 Hebat! Rantai makanan ${config.title} sudah benar! Anda mendapatkan 10 poin. Energi mengalir dengan lancar dari ${config.items[0].name} hingga ${config.items[config.chain_length - 1].name}.`);
+                actionButtons.innerHTML = '';
+                const nextButton = createElement('button', ['action-button', 'bg-blue-600', 'hover:bg-blue-700', 'text-white', 'font-bold', 'py-3', 'px-8'], 'Lanjut Level Berikutnya');
+                nextButton.addEventListener('click', goToNextLevel);
+                actionButtons.appendChild(nextButton);
+            } else {
+                showFeedback(false, '⚠️ Ups! Urutan rantai makanan belum tepat. Ingat, energi selalu dimulai dari Produsen. Coba susun ulang!');
+                gameContainer.classList.add('wobble-wrong');
+                setTimeout(() => gameContainer.classList.remove('wobble-wrong'), 500);
+            }
+        };
+
+        // --- Fungsi Level Kuis ---
+
+        const createQuizLevel = (config) => {
+            gameContent.innerHTML = '';
+            actionButtons.innerHTML = '';
+
+            const instructionContainer = createElement('div', ['bg-yellow-50', 'p-4', 'rounded-xl', 'mb-6', 'text-center', 'shadow-md']);
+            instructionContainer.innerHTML = `<h2 class="text-2xl font-bold text-yellow-800 mb-2">${config.title}</h2><p class="text-yellow-700 italic text-lg">Jawablah pertanyaan berikut untuk menguji pemahaman Anda tentang keseimbangan ekosistem dan aliran energi.</p>`;
+            gameContent.appendChild(instructionContainer);
+
+            const quizForm = createElement('div', ['space-y-6']);
+            quizForm.id = 'quiz-form';
+
+            config.questions.forEach((qData, qIndex) => {
+                const qContainer = createElement('div', ['p-5', 'bg-white', 'rounded-2xl', 'shadow-xl', 'border-l-4', 'border-yellow-500']);
+                const qText = createElement('p', ['font-bold', 'text-lg', 'text-gray-800', 'mb-4'], `Soal ${qIndex + 1}: ${qData.q}`);
+                qContainer.appendChild(qText);
+
+                const optionsContainer = createElement('div', ['space-y-3']);
+                
+                // Acak opsi jawaban
+                const shuffledOptions = shuffleArray([...qData.options]);
+
+                shuffledOptions.forEach((option, oIndex) => {
+                    const optionId = `q${qIndex}-o${oIndex}`;
+                    
+                    const label = createElement('label', ['flex', 'items-start', 'space-x-3', 'cursor-pointer', 'p-4', 'bg-gray-50', 'rounded-xl', 'hover:bg-yellow-100', 'transition-colors', 'shadow-inner']);
+                    label.setAttribute('for', optionId);
+
+                    const input = createElement('input', ['mt-1', 'form-radio', 'h-5', 'w-5', 'text-yellow-600', 'border-gray-300']);
+                    input.setAttribute('type', 'radio');
+                    input.setAttribute('name', `question-${qIndex}`);
+                    input.setAttribute('value', option);
+                    input.id = optionId;
+                    input.dataset.correct = option === qData.answer;
+
+                    const textSpan = createElement('span', ['text-gray-700', 'font-medium', 'flex-1'], option);
+
+                    label.appendChild(input);
+                    label.appendChild(textSpan);
+                    optionsContainer.appendChild(label);
+                });
+
+                qContainer.appendChild(optionsContainer);
+                quizForm.appendChild(qContainer);
+            });
+
+            gameContent.appendChild(quizForm);
+
+            const submitButton = createElement('button', [
+                'action-button', 'bg-yellow-600', 'hover:bg-yellow-700', 'text-white', 'font-bold', 'py-3', 'px-8'
+            ], 'Kirim Jawaban Kuis');
+            submitButton.addEventListener('click', () => submitQuiz(config));
+            actionButtons.appendChild(submitButton);
+        };
+
+        const submitQuiz = (config) => {
+            let correctAnswers = 0;
+            let allAnswered = true;
+            const quizForm = document.getElementById('quiz-form');
+
+            config.questions.forEach((qData, qIndex) => {
+                const selector = `input[name="question-${qIndex}"]:checked`;
+                const selectedOption = quizForm.querySelector(selector);
+                
+                const qContainer = quizForm.querySelector(`input[name="question-${qIndex}"]`).closest('.border-yellow-500');
+                
+                // Hapus feedback sebelumnya
+                qContainer.classList.remove('border-red-500', 'border-green-500', 'shadow-2xl');
+
+                if (!selectedOption) {
+                    allAnswered = false;
+                    qContainer.classList.add('border-red-500', 'shadow-2xl');
+                    return;
+                }
+                
+                let isQCorrect = selectedOption.value === qData.answer;
+
+                // Tambahkan visual feedback di sini
+                quizForm.querySelectorAll(`input[name="question-${qIndex}"]`).forEach(input => {
+                    const label = input.closest('label');
+                    label.classList.remove('bg-red-200', 'bg-green-200', 'border-red-500', 'border-green-500', 'border');
+                    label.classList.add('pointer-events-none');
+                    
+                    if (input.dataset.correct === 'true') {
+                        // Tandai jawaban benar dengan warna hijau
+                        label.classList.add('bg-green-200', 'border-green-500', 'border-2');
+                    }
+                    if (input === selectedOption && !isQCorrect) {
+                        // Tandai pilihan salah dengan warna merah
+                        label.classList.add('bg-red-200', 'border-red-500', 'border-2');
+                    }
+                    input.disabled = true; // Nonaktifkan setelah dicek
+                });
+                
+                // Tambahkan penjelasan untuk soal yang sudah dijawab
+                if (!qContainer.querySelector('.explanation')) {
+                    const explanationEl = createElement('p', ['explanation', 'mt-4', 'p-3', 'bg-gray-100', 'rounded-lg', 'text-sm', 'text-gray-700', 'italic', 'border-l-4', 'border-yellow-600'], `Penjelasan: ${qData.explanation}`);
+                    qContainer.appendChild(explanationEl);
+                }
+
+
+                if (isQCorrect) {
+                    correctAnswers += 5; // Tambah 5 poin per jawaban benar
+                    qContainer.classList.add('border-green-500', 'shadow-2xl');
+                } else {
+                    qContainer.classList.add('border-red-500', 'shadow-2xl');
+                }
+            });
+
+            if (!allAnswered) {
+                showFeedback(false, 'Harap jawab semua pertanyaan sebelum mengirim! Kotak yang belum terjawab ditandai merah.');
+                return;
+            }
+
+            score += correctAnswers;
+            showFeedback(true, `Anda menjawab ${correctAnswers / 5} dari ${totalQuestions} pertanyaan dengan benar! Anda mendapatkan ${correctAnswers} poin dari kuis ini. Pelajari penjelasan di bawah jika ada yang salah.`);
+            
+            // Lanjut ke layar akhir setelah jeda
+            actionButtons.innerHTML = '';
+            const endButton = createElement('button', ['action-button', 'bg-pink-600', 'hover:bg-pink-700', 'text-white', 'font-bold', 'py-3', 'px-8'], 'Lihat Skor Akhir!');
+            endButton.addEventListener('click', goToNextLevel);
+            actionButtons.appendChild(endButton);
+        };
+        
+        // --- Fungsi Utama Game Flow ---
+        
+        const goToNextLevel = () => {
+            currentLevel++;
+            showFeedback(false, '', true); // Sembunyikan pesan
+
+            if (currentLevel >= GAME_CONFIG.length) {
+                showEndScreen();
+            } else {
+                loadLevel(currentLevel);
+            }
+        };
+
+        const loadLevel = (index) => {
+            // Set active tab ke Game
+            setActiveTab('game');
+
+            const config = GAME_CONFIG[index];
+            levelIndicator.textContent = `Level ${index + 1}: ${config.title}`;
+
+            if (config.type === 'drag-drop') {
+                createDragDropLevel(config);
+            } else if (config.type === 'quiz') {
+                createQuizLevel(config);
+            }
+        };
+
+        // --- Fungsi Navigasi Tab ---
+
+        const setActiveTab = (tabId) => {
+            tabButtons.forEach(button => {
+                button.classList.remove('active');
+                if (button.dataset.tab === tabId) {
+                    button.classList.add('active');
+                }
+            });
+            showContent(tabId);
+        };
+
+        const showContent = (tabId) => {
+            feedbackMessage.classList.add('hidden');
+            actionButtons.innerHTML = '';
+            
+            switch (tabId) {
+                case 'start':
+                    currentLevel = 0;
+                    score = 0;
+                    showStartScreen();
+                    break;
+                case 'video':
+                    showVideoScreen();
+                    break;
+                case 'game':
+                    // Jika game sudah dimulai, load level saat ini
+                    if (currentLevel > 0 && currentLevel < GAME_CONFIG.length) {
+                         loadLevel(currentLevel);
+                    } else {
+                        // Jika belum, kembali ke start screen
+                        showStartScreen();
+                    }
+                    break;
+            }
+        };
+
+        const setupTabs = () => {
+            tabButtons.forEach(button => {
+                button.addEventListener('click', (e) => setActiveTab(e.currentTarget.dataset.tab));
+            });
+        };
+
+
+        const showVideoScreen = () => {
+            levelIndicator.textContent = 'Menu Pembelajaran: Rantai Makanan';
+            gameContent.innerHTML = `
+                <div class="text-center space-y-6 p-8 bg-purple-50 rounded-2xl border-2 border-purple-300 shadow-inner">
+                    <h2 class="text-3xl font-bold text-purple-700">📽️ Video Edukasi: Rantai Makanan (IPAS Kelas 5)</h2>
+                    <p class="text-gray-600 text-lg">Tonton video ini terlebih dahulu untuk memahami konsep Produsen, Konsumen, dan Pengurai sebelum memulai permainan!</p>
+                    
+                    <!-- Container Responsif untuk Video YouTube -->
+                    <div class="relative w-full overflow-hidden rounded-xl shadow-2xl mx-auto" style="padding-top: 56.25%;">
+                        <iframe 
+                            class="absolute top-0 left-0 w-full h-full" 
+                            src="${VIDEO_URL}" 
+                            frameborder="0" 
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                            allowfullscreen>
+                        </iframe>
+                    </div>
+
+                    <p class="text-sm text-gray-500 italic">Sumber: YouTube (Materi IPAS Kelas 5 Kurikulum Merdeka)</p>
+                </div>
+            `;
+            actionButtons.innerHTML = '';
+            const startGameButton = createElement('button', [
+                'action-button', 'bg-green-600', 'hover:bg-green-700', 'text-white', 'font-bold', 'py-3', 'px-8', 'shadow-xl', 'text-lg'
+            ], 'Siap Bermain? Lanjut ke Game');
+            startGameButton.addEventListener('click', () => {
+                currentLevel = 0; // Pastikan mulai dari start screen game
+                score = 0;
+                goToNextLevel(); 
+            });
+            actionButtons.appendChild(startGameButton);
+        }
+
+        const showStartScreen = () => {
+            levelIndicator.textContent = 'Menu Utama: Siap Memulai';
+            gameContent.innerHTML = `
+                <div class="text-center space-y-8 p-10 bg-green-50 rounded-2xl border-4 border-green-400 shadow-2xl">
+                    <p class="text-3xl font-extrabold text-green-800">Selamat datang di Petualangan Rantai Energi! 🌍</p>
+                    <p class="text-gray-600 text-xl">Tugas Anda: Susun rantai makanan di 3 ekosistem berbeda (Sawah, Laut, Hutan) dan jawab kuis untuk menguji pengetahuan IPAS Kelas 5 Anda!</p>
+                    <div class="flex flex-wrap justify-center space-x-4 space-y-4 md:space-y-0">
+                        <div class="p-4 bg-white rounded-xl shadow-2xl border-t-4 border-green-500 w-full md:w-40 transform hover:scale-105 transition duration-300">
+                            <span class="text-5xl block mb-2">🌱</span>
+                            <p class="font-extrabold text-gray-700">Produsen</p>
+                        </div>
+                        <div class="p-4 bg-white rounded-xl shadow-2xl border-t-4 border-yellow-500 w-full md:w-40 transform hover:scale-105 transition duration-300">
+                            <span class="text-5xl block mb-2">🐭</span>
+                            <p class="font-extrabold text-gray-700">Konsumen</p>
+                        </div>
+                        <div class="p-4 bg-white rounded-xl shadow-2xl border-t-4 border-red-500 w-full md:w-40 transform hover:scale-105 transition duration-300">
+                            <span class="text-5xl block mb-2">🦅</span>
+                            <p class="font-extrabold text-gray-700">Puncak</p>
+                        </div>
+                         <div class="p-4 bg-white rounded-xl shadow-2xl border-t-4 border-purple-500 w-full md:w-40 transform hover:scale-105 transition duration-300">
+                            <span class="text-5xl block mb-2">🍄</span>
+                            <p class="font-extrabold text-gray-700">Pengurai</p>
+                        </div>
+                    </div>
+                    <p class="text-2xl font-extrabold text-gray-800 pt-4">Tonton video tutorial atau Langsung Main!</p>
+                </div>
+            `;
+            actionButtons.innerHTML = '';
+            const videoButton = createElement('button', ['action-button', 'bg-purple-600', 'hover:bg-purple-700', 'text-white', 'font-bold', 'py-3', 'px-8', 'text-lg'], 'Tonton Video Dulu!');
+            videoButton.addEventListener('click', () => setActiveTab('video'));
+            actionButtons.appendChild(videoButton);
+
+            const startButton = createElement('button', [
+                'action-button', 'bg-blue-600', 'hover:bg-blue-700', 'text-white', 'font-bold', 'py-3', 'px-8', 'text-lg'
+            ], 'Langsung Mulai Game!');
+            startButton.addEventListener('click', goToNextLevel);
+            actionButtons.appendChild(startButton);
+        };
+
+        const showEndScreen = () => {
+            levelIndicator.textContent = 'Selesai!';
+            
+            // Skor maksimal: 3 D&D levels * 10 points + 3 quiz questions * 5 points = 30 + 15 = 45
+            const maxScore = 45; 
+            const percentage = ((score / maxScore) * 100).toFixed(0);
+            
+            let message = '';
+            let emoji = '🌟';
+            
+            if (percentage >= 90) {
+                message = "Nilai Anda luar biasa! Anda adalah Pakar Ekosistem!";
+                emoji = '🏆';
+            } else if (percentage >= 70) {
+                message = "Nilai Anda sangat baik! Terus tingkatkan pemahaman Anda!";
+                emoji = '👍';
+            } else {
+                message = "Tetap semangat! Pelajari kembali peran setiap komponen rantai makanan, ya. Coba tonton video pembelajarannya!";
+                emoji = '💪';
+            }
+
+            gameContent.innerHTML = `
+                <div class="text-center space-y-6 p-10 bg-pink-100 rounded-2xl border-4 border-pink-400 shadow-2xl">
+                    <h2 class="text-4xl font-extrabold text-pink-700">${emoji} Petualangan Selesai! ${emoji}</h2>
+                    <p class="text-xl text-gray-700">Terima kasih telah berpartisipasi dalam Rantai Energi.</p>
+                    <div class="bg-pink-300 text-pink-900 rounded-full inline-block px-8 py-3 shadow-inner mt-4">
+                        <span class="text-3xl font-extrabold block">Skor Total Anda: ${score} / ${maxScore}</span>
+                        <span class="text-lg">(${percentage}%)</span>
+                    </div>
+                    <p class="text-2xl font-semibold text-pink-800 italic pt-4">${message}</p>
+                </div>
+            `;
+            actionButtons.innerHTML = '';
+            const restartButton = createElement('button', ['action-button', 'bg-gray-500', 'hover:bg-gray-600', 'text-white', 'font-bold', 'py-3', 'px-6'], 'Main Lagi dari Awal');
+            restartButton.addEventListener('click', () => setActiveTab('start'));
+            actionButtons.appendChild(restartButton);
+
+            const videoButton = createElement('button', ['action-button', 'bg-purple-600', 'hover:bg-purple-700', 'text-white', 'font-bold', 'py-3', 'px-6'], 'Lihat Video Pembelajaran');
+            videoButton.addEventListener('click', () => setActiveTab('video'));
+            actionButtons.appendChild(videoButton);
+        };
+
+        const showFeedback = (isSuccess, message, hide = false) => {
+            feedbackMessage.innerHTML = message;
+            feedbackMessage.classList.remove('hidden', 'bg-red-100', 'text-red-800', 'bg-green-100', 'text-green-800', 'border-red-500', 'border-green-500');
+            
+            if (hide) {
+                feedbackMessage.classList.add('hidden');
+                return;
+            }
+
+            if (isSuccess) {
+                feedbackMessage.classList.add('bg-green-100', 'text-green-800', 'border-2', 'border-green-500', 'animate-pulse');
+                setTimeout(() => feedbackMessage.classList.remove('animate-pulse'), 1000);
+            } else {
+                feedbackMessage.classList.add('bg-red-100', 'text-red-800', 'border-2', 'border-red-500');
+            }
+        };
+
+
+        // Inisialisasi Game saat halaman dimuat
+        document.addEventListener('DOMContentLoaded', () => {
+            setupTabs();
+            setActiveTab('start');
+        });
+        
+    </script>
+</body>
+</html>
